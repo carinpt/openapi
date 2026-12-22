@@ -1,0 +1,839 @@
+openapi: 3.1.0
+info:
+  title: CarIn.pt public API
+  description: "Read-only data from CarIn.pt, a used-car catalog for Portugal with\
+    \ an\nimport-from-Germany cost calculator. No key, no sign-up.\n\n- **Catalog**:\
+    \ public listings from private sellers and verified stands, with\n  price, km,\
+    \ fuel, location, photos and an IUC (road tax) estimate. Use\n  `updated_since`\
+    \ + `next_cursor` to sync changes, including cars that left.\n- **Import calculator**:\
+    \ `POST /api/import/quote` starts an estimate of what a\n  comparable car from\
+    \ Germany costs delivered and registered in Portugal\n  (price, ISV, transport,\
+    \ legalisation). It is asynchronous: poll\n  `GET /api/import/quotes/{token}`\
+    \ until `status` is `ready` or `error`.\n  Anonymous use has a small daily quota\
+    \ (429 `daily_limit` / `login_required`);\n  403 `turnstile` means the anti-bot\
+    \ check is on.\n- **Prices**: `GET /api/public/prices/{make_slug}/{model_slug}`\
+    \ is what a used\n  model costs in Portugal from the ads for sale: median asking\
+    \ price, usual\n  range (p25-p75), median by year, fuel, gearbox and mileage,\
+    \ typical days on\n  the market. `GET /api/public/prices` lists the models (404\
+    \ below the data\n  threshold). Each has an HTML twin at https://carin.pt/precos/.\n\
+    \nFigures are estimates, not the tax authority's. Data is licensed CC BY 4.0:\n\
+    credit \"CarIn.pt\" with a link to https://carin.pt/ when you republish it.\n\
+    Limit: 60 requests a minute per address on the catalog API and /mcp (429\nwith\
+    \ Retry-After); GET answers carry CORS `*`.\n"
+  contact:
+    name: CarIn.pt
+    url: https://carin.pt/
+    email: suporte@carin.pt
+  license:
+    name: CC BY 4.0 (data)
+    url: https://creativecommons.org/licenses/by/4.0/
+  version: 1.0.0
+servers:
+- url: https://carin.pt
+paths:
+  /api/catalog/listings:
+    get:
+      tags:
+      - catalog
+      summary: Search public used-car listings
+      operationId: api_listings_api_catalog_listings_get
+      parameters:
+      - name: tipo
+        in: query
+        required: false
+        schema:
+          enum:
+          - car
+          - motorcycle
+          - camper
+          - commercial
+          - all
+          type: string
+          description: 'vehicle type: car (default), motorcycle, camper, commercial,
+            or all'
+          default: car
+          title: Tipo
+        description: 'vehicle type: car (default), motorcycle, camper, commercial,
+          or all'
+      - name: marca
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: make slug, e.g. bmw
+          title: Marca
+        description: make slug, e.g. bmw
+      - name: modelo
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: model slug, e.g. serie-3
+          title: Modelo
+        description: model slug, e.g. serie-3
+      - name: distrito
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - aveiro
+            - beja
+            - braga
+            - braganca
+            - castelo-branco
+            - coimbra
+            - evora
+            - faro
+            - guarda
+            - leiria
+            - lisboa
+            - portalegre
+            - porto
+            - santarem
+            - setubal
+            - viana-do-castelo
+            - vila-real
+            - viseu
+            - acores
+            - madeira
+            type: string
+          - type: 'null'
+          title: Distrito
+      - name: updated_since
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: ISO 8601 with a time zone. Only listings changed after it,
+            oldest first, including the ones that left (sold/removed). Other filters
+            are ignored; walk the pages with next_cursor.
+          title: Updated Since
+        description: ISO 8601 with a time zone. Only listings changed after it, oldest
+          first, including the ones that left (sold/removed). Other filters are ignored;
+          walk the pages with next_cursor.
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: next_cursor of the previous page
+          title: Cursor
+        description: next_cursor of the previous page
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          description: updated_since
+          default: 24
+          title: Limit
+        description: updated_since
+      - name: combustivel
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              enum:
+              - petrol
+              - diesel
+              - ev
+              - phev
+              - hybrid
+              - lpg
+              type: string
+          - type: 'null'
+          description: 'repeat for several: ?combustivel=diesel&combustivel=lpg'
+          title: Combustivel
+        description: 'repeat for several: ?combustivel=diesel&combustivel=lpg'
+      - name: caixa
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              enum:
+              - manual
+              - automatic
+              type: string
+          - type: 'null'
+          title: Caixa
+      - name: preco_min
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 10000000
+            minimum: 0
+          - type: 'null'
+          title: Preco Min
+      - name: preco_max
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 10000000
+            minimum: 0
+          - type: 'null'
+          title: Preco Max
+      - name: ano_min
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 2100
+            minimum: 1950
+          - type: 'null'
+          title: Ano Min
+      - name: ano_max
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 2100
+            minimum: 1950
+          - type: 'null'
+          title: Ano Max
+      - name: km_min
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 5000000
+            minimum: 0
+          - type: 'null'
+          title: Km Min
+      - name: km_max
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 5000000
+            minimum: 0
+          - type: 'null'
+          title: Km Max
+      - name: ordem
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - recentes
+            - preco-asc
+            - preco-desc
+            - km-asc
+            - ano-desc
+            type: string
+          - type: 'null'
+          title: Ordem
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 10000
+          minimum: 1
+          default: 1
+          title: Page
+      - name: vendedor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - particular
+            - profissional
+            type: string
+          - type: 'null'
+          title: Vendedor
+      - name: cc_min
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 10000
+            minimum: 1
+          - type: 'null'
+          description: cm³
+          title: Cc Min
+        description: cm³
+      - name: cc_max
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 10000
+            minimum: 1
+          - type: 'null'
+          description: cm³
+          title: Cc Max
+        description: cm³
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingPage'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/catalog/listings/{slug}:
+    get:
+      tags:
+      - catalog
+      summary: One public listing
+      operationId: api_listing_api_catalog_listings__slug__get
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Slug
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/public/prices:
+    get:
+      tags:
+      - prices
+      summary: Every model with a price page
+      description: Models with enough Portuguese market data for a price page.
+      operationId: api_index_api_public_prices_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/public/prices/{make_slug}/{model_slug}:
+    get:
+      tags:
+      - prices
+      summary: What a used model costs in Portugal
+      description: 'Median asking price, usual range, price by year, fuel, gearbox
+        and
+
+        mileage, and typical time on the market, from used-car ads in Portugal.
+
+        404 when the model has too little market data.'
+      operationId: api_model_api_public_prices__make_slug___model_slug__get
+      parameters:
+      - name: make_slug
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Make Slug
+      - name: model_slug
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Model Slug
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/import/quote:
+    post:
+      tags:
+      - import
+      summary: Api Quote
+      operationId: api_quote_api_import_quote_post
+      parameters:
+      - name: authorization
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authorization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/import/quotes/{token}:
+    get:
+      tags:
+      - import
+      summary: Api Quote Status
+      operationId: api_quote_status_api_import_quotes__token__get
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Api Quote Status Api Import Quotes  Token  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    ListingGone:
+      properties:
+        slug:
+          type: string
+          title: Slug
+        url:
+          type: string
+          title: Url
+        status:
+          type: string
+          enum:
+          - sold
+          - removed
+          title: Status
+        sold_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Sold At
+        removed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Removed At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - slug
+      - url
+      - status
+      - sold_at
+      - removed_at
+      - updated_at
+      title: ListingGone
+      description: 'In ?updated_since only: a car that is no longer public. Nothing
+        else of it.'
+    ListingOut:
+      properties:
+        slug:
+          type: string
+          title: Slug
+        url:
+          type: string
+          title: Url
+        vehicle_type:
+          type: string
+          title: Vehicle Type
+          description: car | motorcycle | camper | commercial
+          default: car
+        make:
+          type: string
+          title: Make
+        model:
+          type: string
+          title: Model
+        version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Version
+        year:
+          type: integer
+          title: Year
+        km:
+          type: integer
+          title: Km
+        fuel:
+          type: string
+          title: Fuel
+        gearbox:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Gearbox
+        power_hp:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Power Hp
+        engine_cc:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Engine Cc
+        co2_gkm:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Co2 Gkm
+        iuc_eur:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Iuc Eur
+          description: Yearly road tax (IUC) estimated from the CIUC 2026 tables,
+            in euros to the cent; not the tax authority's figure. Null when unknown.
+        iuc_status:
+          type: string
+          title: Iuc Status
+          description: computed | exempt (electric) | not_subject (before 1981) |
+            below_min (under 10 €, not charged) | estimated (CO2 from look-alike cars,
+            see iuc_range_eur) | unknown (engine size or CO2 missing)
+        iuc_range_eur:
+          anyOf:
+          - items:
+              type: number
+            type: array
+          - type: 'null'
+          title: Iuc Range Eur
+          description: '[low, high] yearly IUC when iuc_status is estimated: the ad
+            gives no CO2, taken from similar cars for sale in Germany. Confirm on
+            the registration certificate (fields V.7 CO2, P.1 engine size).'
+        co2_estimate:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Co2 Estimate
+          description: '{lo, hi, source, as_of}: the CO2 range (g/km) behind iuc_range_eur.'
+        price_eur:
+          type: integer
+          title: Price Eur
+        status:
+          type: string
+          title: Status
+        district:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: District
+        located_in:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Located In
+          description: 'Country code when the car is not in Portugal yet ("DE": a
+            car still at a dealer in Germany, sold on order; the price includes ISV,
+            transport and registration, an estimate). Null = in Portugal.'
+        municipality:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Municipality
+        dealer:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dealer
+        dealer_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dealer Id
+        dealer_slug:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dealer Slug
+        seller_type:
+          type: string
+          title: Seller Type
+        contact_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contact Url
+        photos:
+          items:
+            $ref: '#/components/schemas/PhotoOut'
+          type: array
+          title: Photos
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - slug
+      - url
+      - make
+      - model
+      - version
+      - year
+      - km
+      - fuel
+      - gearbox
+      - power_hp
+      - engine_cc
+      - co2_gkm
+      - iuc_eur
+      - iuc_status
+      - price_eur
+      - status
+      - district
+      - municipality
+      - dealer
+      - dealer_id
+      - dealer_slug
+      - seller_type
+      - contact_url
+      - photos
+      - updated_at
+      title: ListingOut
+    ListingPage:
+      properties:
+        total:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+        items:
+          items:
+            anyOf:
+            - $ref: '#/components/schemas/ListingOut'
+            - $ref: '#/components/schemas/ListingGone'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - total
+      - page
+      - page_size
+      - items
+      title: ListingPage
+    PhotoOut:
+      properties:
+        url:
+          type: string
+          title: Url
+      type: object
+      required:
+      - url
+      title: PhotoOut
+    QuoteBody:
+      properties:
+        carro:
+          type: string
+          maxLength: 80
+          title: Carro
+          description: Slug "renault/clio" or the name "Renault Clio".
+        ano_min:
+          anyOf:
+          - type: integer
+            maximum: 2100.0
+            minimum: 1990.0
+          - type: 'null'
+          title: Ano Min
+        ano_max:
+          anyOf:
+          - type: integer
+            maximum: 2100.0
+            minimum: 1990.0
+          - type: 'null'
+          title: Ano Max
+        km_min:
+          anyOf:
+          - type: integer
+            maximum: 2000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Km Min
+        km_max:
+          anyOf:
+          - type: integer
+            maximum: 2000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Km Max
+        ano:
+          anyOf:
+          - type: integer
+            maximum: 2100.0
+            minimum: 1990.0
+          - type: 'null'
+          title: Ano
+          description: 'One car''s year: one either side, never past this year.'
+        km:
+          anyOf:
+          - type: integer
+            maximum: 2000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Km
+          description: 'One car''s km: ±20 000 around it.'
+        cv_min:
+          anyOf:
+          - type: integer
+            maximum: 2000.0
+            minimum: 1.0
+          - type: 'null'
+          title: Cv Min
+          description: Power from, hp.
+        cv_max:
+          anyOf:
+          - type: integer
+            maximum: 2000.0
+            minimum: 1.0
+          - type: 'null'
+          title: Cv Max
+          description: Power to, hp.
+        cv:
+          anyOf:
+          - type: integer
+            maximum: 2000.0
+            minimum: 1.0
+          - type: 'null'
+          title: Cv
+          description: 'One car''s power, hp: ±8 % around it.'
+        combustivel:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Combustivel
+        caixa:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Caixa
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        turnstile:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Turnstile
+        lang:
+          type: string
+          title: Lang
+          default: pt
+        pt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Pt
+          description: Slug of the Portuguese listing to compare with (optional).
+      type: object
+      required:
+      - carro
+      title: QuoteBody
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+externalDocs:
+  url: https://carin.pt/llms.txt
+  description: Site summary
