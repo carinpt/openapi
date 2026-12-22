@@ -32,4 +32,4 @@ curl 'https://carin.pt/api/catalog/listings/<slug>'
 - Data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): credit "CarIn.pt" with a link to https://carin.pt/.
 - Tax figures (IUC, ISV) are estimates from the law's tables, not the tax authority's.
 - Limit: 60 requests a minute per address on the listings API and MCP; above it, 429 with `Retry-After`. GET answers carry open CORS.
-- Contact: suporte@carin.pt
+- Contact: info@carin.pt
